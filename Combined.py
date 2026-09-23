@@ -49,6 +49,7 @@ def wait_until_target_time(target_hour=13, target_minute=30):
 # Set True to run, False to exclude/skip a step
 # ===================================================================
 PIPELINE_STEPS = [
+    {"name": "BuildHistoricData", "file": "BuildHistoricData.py", "run": True},
     {"name": "Fetch", "file": "Fetch.py", "run": True},
     
     {"name": "Curve", "file": "curve.py", "run": True},

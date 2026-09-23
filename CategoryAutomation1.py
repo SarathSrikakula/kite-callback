@@ -10,7 +10,7 @@ from PIL import Image, ImageTk
 # CONFIGURATION
 # ===================================================================
 # 🎯 CHANGE THIS VARIABLE: 'us' or 'indian'
-MARKET = "us"
+MARKET = "indian"
 
 # 🎯 CONTROL FILE MOVEMENT: Set to True to move images to category folders, or False to update CSV only
 MOVE_FILES = True

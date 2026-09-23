@@ -39,6 +39,8 @@ CATEGORIES = {
     "3": "vg",
     "4": "g",
     "8": "i",
+    "7":"watclist",
+    "9":"falsepositive"
 }
 
 
