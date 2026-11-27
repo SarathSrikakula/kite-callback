@@ -54,11 +54,11 @@ PIPELINE_STEPS = [
     
     {"name": "Curve", "file": "curve.py", "run": True},
     {"name": "Draw", "file": "Draw.py", "run": True},
-    {"name": "Fetch India", "file": "fetchIndia.py", "run": True},
-    {"name": "Curve India", "file": "curveIndia.py", "run": True},
-    {"name": "Draw India", "file": "DrawIndia.py", "run": True},
-    {"name": "Draw India1", "file": "DrawIndia1.py", "run": True},
-    {"name": "Draw India1", "file": "DrawUSA1.py", "run": True},
+    {"name": "Fetch India", "file": "fetchIndia.py", "run": False},
+    {"name": "Curve India", "file": "curveIndia.py", "run": False},
+    {"name": "Draw India", "file": "DrawIndia.py", "run": False},
+    {"name": "Draw India1", "file": "DrawIndia1.py", "run": False},
+    {"name": "DrawUSA1", "file": "DrawUSA1.py", "run": True},
 ]
 SHUTDOWN_AFTER_RUN = True
 SHUTDOWN_DELAY_SECONDS = 60
@@ -125,5 +125,5 @@ if __name__ == "__main__":
   #wait_until_target_time(target_hour=13, target_minute=30)
   run_pipeline()
 
-  if SHUTDOWN_AFTER_RUN:
-      os.system(f"shutdown /s /t {SHUTDOWN_DELAY_SECONDS}")
+  #if SHUTDOWN_AFTER_RUN:
+      #os.system(f"shutdown /s /t {SHUTDOWN_DELAY_SECONDS}")

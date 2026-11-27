@@ -10,26 +10,30 @@ from PIL import Image, ImageTk
 # CONFIGURATION
 # ===================================================================
 # 🎯 CHANGE THIS VARIABLE: 'us' or 'indian'
-MARKET = "indian"
+MARKET = "us"
 
 # 🎯 CONTROL FILE MOVEMENT: Set to True to move images to category folders, or False to update CSV only
 MOVE_FILES = True
 
 BASE_PROJECT_DIR = r"E:\PycharmProjects\pythonProject"
 
-if MARKET.lower() == "indian":
+if MARKET.lower() == "us":
     CHARTS_FOLDER = os.path.join(
+
         BASE_PROJECT_DIR, "weekly_5yr_indian_charts", "is_new_yes"
     )
     CATEGORY_BASE_DIR = os.path.join(
+
         BASE_PROJECT_DIR, "weekly_5yr_charts_by_category"
     )
     OUTPUT_FILE = os.path.join(BASE_PROJECT_DIR, "filled_indian_stocks.csv")
 else:
     CHARTS_FOLDER = os.path.join(
+        #BASE_PROJECT_DIR, "screened_30pct_growth_charts_1-year"
         BASE_PROJECT_DIR, "weekly_5yr_charts", "is_new_yes"
     )
     CATEGORY_BASE_DIR = os.path.join(
+
         BASE_PROJECT_DIR, "weekly_5yr_charts_by_category_usa"
     )
     OUTPUT_FILE = os.path.join(BASE_PROJECT_DIR, "filled_us_stocks.csv")

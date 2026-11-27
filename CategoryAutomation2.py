@@ -1,10 +1,11 @@
 import csv
+import datetime
 import os
 import shutil
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk
-from PIL import Image, ImageTk
+from PIL import Image, ImageDraw, ImageFont, ImageTk
 
 # ===================================================================
 # CONFIGURATION
@@ -12,8 +13,8 @@ from PIL import Image, ImageTk
 # 🎯 CHANGE THIS VARIABLE: 'us' or 'indian'
 MARKET = "us"
 
-# 🎯 SET THE CATEGORY YOU WANT TO REVIEW & UPDATE: 'vsu', 'su', 'vg', 'g', or 'i'
-SOURCE_CATEGORY = "i"
+# Options: 'vsu', 'su', 'vg', 'g', 'i', 'watchlist', 'falsepositive'
+SOURCE_CATEGORY = "g"
 
 BASE_PROJECT_DIR = r"E:\PycharmProjects\pythonProject"
 
@@ -39,9 +40,12 @@ CATEGORIES = {
     "3": "vg",
     "4": "g",
     "8": "i",
-    "7":"watclist",
-    "9":"falsepositive"
+    "7": "watchlist",
+    "9": "falsepositive",
 }
+
+# Categories that maintain historical snapshots
+TRACKED_CATEGORIES = {"watchlist": "watchlist1", "falsepositive": "falsepositive1"}
 
 
 # ===================================================================
@@ -63,6 +67,76 @@ def load_all_existing_data(csv_path: str) -> dict:
     return data
 
 
+def add_date_banner_to_image(image_path: Path) -> Image.Image:
+    """Opens image, draws today's date banner at top with accurate days elapsed, and returns image object."""
+    img = Image.open(image_path).convert("RGB")
+
+    # Get accurate original creation date on Windows, fallback to mtime
+    try:
+        creation_timestamp = os.path.getctime(image_path)
+    except Exception:
+        creation_timestamp = os.path.getmtime(image_path)
+
+    moved_date = datetime.datetime.fromtimestamp(creation_timestamp).date()
+    today = datetime.date.today()
+
+    # Calculate exact days elapsed
+    days_ago = max(0, (today - moved_date).days)
+
+    date_str = today.strftime("%Y-%m-%d")
+    label_text = f"HISTORICAL SNAPSHOT  |  MOVED: {date_str}  ({days_ago} DAYS AGO)"
+
+    # Banner height
+    banner_height = 60
+    new_img = Image.new("RGB", (img.width, img.height + banner_height), (30, 30, 30))
+    new_img.paste(img, (0, banner_height))
+
+    draw = ImageDraw.Draw(new_img)
+
+    # Load prominent font
+    try:
+        font = ImageFont.truetype("arialbd.ttf", 28)
+    except IOError:
+        try:
+            font = ImageFont.truetype("arial.ttf", 28)
+        except IOError:
+            font = ImageFont.load_default()
+
+    # Center text inside banner
+    bbox = draw.textbbox((0, 0), label_text, font=font)
+    text_width = bbox[2] - bbox[0]
+    text_height = bbox[3] - bbox[1]
+
+    text_x = max(20, (img.width - text_width) // 2)
+    text_y = (banner_height - text_height) // 2 - 2
+
+    # Draw bright yellow/gold text
+    draw.text((text_x, text_y), label_text, fill=(255, 215, 0), font=font)
+    return new_img
+
+
+def combine_stacked_images(top_img_path: Path, bottom_img_path: Path) -> Image.Image:
+    """Stacks historical top image and current bottom image vertically."""
+    top_img = add_date_banner_to_image(top_img_path)
+    bottom_img = Image.open(bottom_img_path).convert("RGB")
+
+    # Match widths
+    target_width = max(top_img.width, bottom_img.width)
+    if top_img.width != target_width:
+        h = int(top_img.height * (target_width / top_img.width))
+        top_img = top_img.resize((target_width, h), Image.Resampling.LANCZOS)
+    if bottom_img.width != target_width:
+        h = int(bottom_img.height * (target_width / bottom_img.width))
+        bottom_img = bottom_img.resize((target_width, h), Image.Resampling.LANCZOS)
+
+    stacked = Image.new(
+        "RGB", (target_width, top_img.height + bottom_img.height + 12), (180, 180, 180)
+    )
+    stacked.paste(top_img, (0, 0))
+    stacked.paste(bottom_img, (0, top_img.height + 12))
+    return stacked
+
+
 # ===================================================================
 # GUI APPLICATION (CSV UPDATE, MOVER & DELETER)
 # ===================================================================
@@ -74,7 +148,7 @@ class UpdateAndMoveCategorizer:
             f"Update & Move Categorizer | Market: {MARKET.upper()} | Reviewing:"
             f" [{SOURCE_CATEGORY.upper()}]"
         )
-        self.root.geometry("1200x800")
+        self.root.geometry("1300x850")
 
         self.base_dir = Path(CHARTS_FOLDER)
         self.image_paths = (
@@ -83,17 +157,12 @@ class UpdateAndMoveCategorizer:
             else []
         )
 
-        # Load existing records to update in memory
         self.all_csv_data = load_all_existing_data(OUTPUT_FILE)
 
         print(f"📊 Charts Found in '{SOURCE_CATEGORY}': {len(self.image_paths)}")
         print(f"📁 Source Directory: {CHARTS_FOLDER}")
 
         self.current_index = 0
-        # History format:
-        # ("categorize", ticker, src_path, dest_path, old_cat, new_cat)
-        # ("delete", ticker, src_path, old_cat, file_bytes)
-        # ("skip", ticker)
         self.history = []
 
         if not self.image_paths:
@@ -125,35 +194,35 @@ class UpdateAndMoveCategorizer:
                 text=f"[{key}] {cat_name.upper()}",
                 command=lambda c=cat_name: self.categorize(c),
             )
-            btn.pack(side=tk.LEFT, expand=True, fill=tk.X, padx=3)
+            btn.pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
 
         ttk.Button(button_frame, text="Skip [5]", command=self.skip).pack(
-            side=tk.LEFT, expand=True, fill=tk.X, padx=3
+            side=tk.LEFT, expand=True, fill=tk.X, padx=2
         )
         ttk.Button(button_frame, text="🗑️ Delete (D)", command=self.delete_item).pack(
-            side=tk.LEFT, expand=True, fill=tk.X, padx=3
+            side=tk.LEFT, expand=True, fill=tk.X, padx=2
         )
         ttk.Button(button_frame, text="Undo (Z)", command=self.undo).pack(
-            side=tk.LEFT, expand=True, fill=tk.X, padx=3
+            side=tk.LEFT, expand=True, fill=tk.X, padx=2
         )
         ttk.Button(
             button_frame, text="💾 Save & Exit", command=self._on_close
-        ).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=3)
+        ).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
 
     def _bind_keys(self):
         for key, cat_name in CATEGORIES.items():
-            self.root.bind(key, lambda event, c=cat_name: self.categorize(c))
-            self.root.bind(f"<KP_{key}>", lambda event, c=cat_name: self.categorize(c))
+            self.root.bind(key.lower(), lambda event, c=cat_name: self.categorize(c))
+            self.root.bind(key.upper(), lambda event, c=cat_name: self.categorize(c))
+            if key.isdigit():
+                self.root.bind(f"<KP_{key}>", lambda event, c=cat_name: self.categorize(c))
 
         self.root.bind("5", lambda event: self.skip())
         self.root.bind("<KP_5>", lambda event: self.skip())
 
-        # Delete key shortcuts (Delete key, 'd', and 'D')
         self.root.bind("<Delete>", lambda event: self.delete_item())
         self.root.bind("d", lambda event: self.delete_item())
         self.root.bind("D", lambda event: self.delete_item())
 
-        # Support both lowercase and uppercase Z for Undo
         self.root.bind("z", lambda event: self.undo())
         self.root.bind("Z", lambda event: self.undo())
 
@@ -171,14 +240,24 @@ class UpdateAndMoveCategorizer:
 
         ticker = self._get_current_ticker()
         total = len(self.image_paths)
+        current_path = self.image_paths[self.current_index]
 
         self.info_label.config(
             text=f"[{MARKET.upper()}] Updating [{SOURCE_CATEGORY.upper()}] | Queue: [{self.current_index + 1}/{total}]"
                  f"  |  Ticker: {ticker}"
         )
 
-        image = Image.open(self.image_paths[self.current_index])
-        image.thumbnail((1100, 620), Image.Resampling.LANCZOS)
+        backup_folder_name = TRACKED_CATEGORIES.get(SOURCE_CATEGORY.lower())
+        historical_path = None
+        if backup_folder_name:
+            historical_path = Path(CATEGORY_BASE_DIR) / backup_folder_name / current_path.name
+
+        if historical_path and historical_path.exists():
+            image = combine_stacked_images(historical_path, current_path)
+        else:
+            image = Image.open(current_path)
+
+        image.thumbnail((1250, 720), Image.Resampling.LANCZOS)
         self.tk_image = ImageTk.PhotoImage(image)
         self.image_label.config(image=self.tk_image)
 
@@ -190,19 +269,33 @@ class UpdateAndMoveCategorizer:
         ticker = self._get_current_ticker()
         old_category = self.all_csv_data.get(ticker, SOURCE_CATEGORY)
 
-        # Target directory setup
         target_dir = os.path.join(CATEGORY_BASE_DIR, target_category.lower())
         os.makedirs(target_dir, exist_ok=True)
         dest_path = os.path.join(target_dir, src_path.name)
 
-        # 1. Update CSV in memory
-        self.all_csv_data[ticker] = target_category
+        history_backup_deleted = None
 
-        # 2. Move file physically if target category is different
+        if SOURCE_CATEGORY.lower() in TRACKED_CATEGORIES and target_category.lower() not in TRACKED_CATEGORIES:
+            backup_folder = TRACKED_CATEGORIES[SOURCE_CATEGORY.lower()]
+            hist_file = Path(CATEGORY_BASE_DIR) / backup_folder / src_path.name
+            if hist_file.exists():
+                with open(hist_file, "rb") as f:
+                    history_backup_deleted = (hist_file, f.read())
+                os.remove(hist_file)
+
+        history_backup_created = None
+        if target_category.lower() in TRACKED_CATEGORIES:
+            backup_folder = TRACKED_CATEGORIES[target_category.lower()]
+            backup_dir = os.path.join(CATEGORY_BASE_DIR, backup_folder)
+            os.makedirs(backup_dir, exist_ok=True)
+            backup_path = os.path.join(backup_dir, src_path.name)
+            shutil.copy2(str(src_path), backup_path)
+            history_backup_created = backup_path
+
+        self.all_csv_data[ticker] = target_category
         if str(src_path) != str(dest_path):
             shutil.move(str(src_path), str(dest_path))
 
-        # 3. Log to history stack
         self.history.append((
             "categorize",
             ticker,
@@ -210,6 +303,8 @@ class UpdateAndMoveCategorizer:
             dest_path,
             old_category,
             target_category,
+            history_backup_created,
+            history_backup_deleted,
         ))
 
         self.current_index += 1
@@ -223,25 +318,31 @@ class UpdateAndMoveCategorizer:
         ticker = self._get_current_ticker()
         old_category = self.all_csv_data.get(ticker, SOURCE_CATEGORY)
 
-        # 1. Backup file content into memory for Undo support
         with open(src_path, "rb") as f:
             file_bytes = f.read()
 
-        # 2. Delete file physically from disk
         if os.path.exists(src_path):
             os.remove(src_path)
 
-        # 3. Remove entry from CSV memory dictionary
+        history_backup_deleted = None
+        if SOURCE_CATEGORY.lower() in TRACKED_CATEGORIES:
+            backup_folder = TRACKED_CATEGORIES[SOURCE_CATEGORY.lower()]
+            hist_file = Path(CATEGORY_BASE_DIR) / backup_folder / src_path.name
+            if hist_file.exists():
+                with open(hist_file, "rb") as f:
+                    history_backup_deleted = (hist_file, f.read())
+                os.remove(hist_file)
+
         if ticker in self.all_csv_data:
             del self.all_csv_data[ticker]
 
-        # 4. Log to history stack
         self.history.append((
             "delete",
             ticker,
             src_path,
             old_category,
             file_bytes,
+            history_backup_deleted,
         ))
 
         self.current_index += 1
@@ -263,30 +364,38 @@ class UpdateAndMoveCategorizer:
         action_type = last_action[0]
 
         if action_type == "categorize":
-            _, ticker, src_path, dest_path, old_category, _ = last_action
+            _, ticker, src_path, dest_path, old_category, _, created_backup, deleted_backup = last_action
 
-            # Move image back to original directory
             if os.path.exists(dest_path):
                 shutil.move(str(dest_path), str(src_path))
 
-            # Revert CSV record
+            if created_backup and os.path.exists(created_backup):
+                os.remove(created_backup)
+
+            if deleted_backup:
+                path, data = deleted_backup
+                with open(path, "wb") as f:
+                    f.write(data)
+
             self.all_csv_data[ticker] = old_category
 
         elif action_type == "delete":
-            _, ticker, src_path, old_category, file_bytes = last_action
+            _, ticker, src_path, old_category, file_bytes, deleted_backup = last_action
 
-            # Restore the deleted file from memory bytes back to disk
             with open(src_path, "wb") as f:
                 f.write(file_bytes)
 
-            # Restore CSV record
+            if deleted_backup:
+                path, data = deleted_backup
+                with open(path, "wb") as f:
+                    f.write(data)
+
             self.all_csv_data[ticker] = old_category
 
         self.current_index = max(0, self.current_index - 1)
         self._load_current_image()
 
     def _on_close(self):
-        # Save CSV upon exit
         if self.all_csv_data:
             with open(OUTPUT_FILE, mode="w", newline="", encoding="utf-8") as f:
                 writer = csv.writer(f)
